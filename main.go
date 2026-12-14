@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"fmt"
+	"jellyfin-lolesports-streams/internal/apis"
 	"jellyfin-lolesports-streams/internal/channelProvider"
 	"jellyfin-lolesports-streams/internal/store"
 	"jellyfin-lolesports-streams/internal/types"
@@ -52,10 +53,24 @@ func main() {
 	fmt.Print("\r\033[2K")
 	fmt.Printf("Registering Channel Providers... OK\n")
 
-	fmt.Print("Creating New Handler...")
-	handler := webServer.NewHandler(httpClient, config, SQLStore, chProvider, assets)
-	fmt.Print("\r\033[2K")
-	fmt.Printf("Creating New Handler... OK\n")
+	handler := &webServer.Handler{
+		RiotClient: apis.NewRiotClient(httpClient, apis.LolEsportsConfig{
+			BaseUrl: config.LolEsportsApiUrl,
+			Secret:  config.LolEsportsSecret,
+		}),
+		TwitchClient: apis.NewTwitchClient(httpClient, apis.TwitchConfig{
+			TwitchClientId: config.TwitchClientId,
+			UserAgent:      config.TwitchUserAgent,
+			Codecs:         []string{"h264", "h265", "av1"},
+		}),
+		ChannelProvider: chProvider,
+		Store:           SQLStore,
+		Config: webServer.RouterConfig{
+			ApplicationUrl: config.ApplicationUrl,
+			CacheTTL:       config.CacheTTL,
+		},
+		Assets: assets,
+	}
 
 	fmt.Print("Creating New Web Router...")
 	srv := webServer.NewRouter(handler, webInterface)

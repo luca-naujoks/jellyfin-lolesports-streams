@@ -4,11 +4,11 @@ import (
 	"context"
 	"embed"
 	"errors"
+	"fmt"
 	"io/fs"
 	"jellyfin-lolesports-streams/internal/apis"
 	"jellyfin-lolesports-streams/internal/channelProvider"
 	"jellyfin-lolesports-streams/internal/store"
-	"jellyfin-lolesports-streams/internal/types"
 	"log"
 	"net/http"
 	"os"
@@ -16,7 +16,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gin-gonic/gin"
+	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
 )
 
 type Server struct {
@@ -50,27 +51,45 @@ type ErrorInfo struct {
 	Message string `json:"message"`
 }
 
-func OK(c *gin.Context, data any) {
-	c.JSON(http.StatusOK, Response{
+func OK(c *echo.Context, data any) error {
+	return c.JSON(http.StatusOK, Response{
 		Success: true,
 		Data:    data,
 	})
-	return
 }
 
-func Fail(c *gin.Context, code int, message string) {
-	c.JSON(code, Response{
+func Fail(c *echo.Context, code int, message string) error {
+	return c.JSON(code, Response{
 		Success: false,
 		Error: &ErrorInfo{
 			Code:    code,
 			Message: message,
 		},
 	})
-	return
+}
+
+func Log(uri string, status int, method string, latency time.Duration) string {
+	current := time.Now().Format(time.DateTime)
+	return fmt.Sprintf("[Echo] %s | %v | %s | %s '%s'", current, status, latency, method, uri)
 }
 
 func (s *Server) Run(c chan<- error) {
-	err := s.Server.ListenAndServe()
+	ctx, cancel := signal.NotifyContext(
+		context.Background(),
+		os.Interrupt,
+		syscall.SIGTERM,
+	)
+	defer cancel()
+
+	config := echo.StartConfig{
+		Address:         ":80",
+		HideBanner:      true,
+		HidePort:        true,
+		GracefulTimeout: 20 * time.Second,
+	}
+
+	err := config.Start(ctx, s.Handler)
+
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		c <- err
 	}
@@ -91,33 +110,23 @@ func (s *Server) ShutdownHttpServer() {
 	log.Println("Server exiting")
 }
 
-func NewHandler(httpClient *http.Client, config types.MainConfig, sqlStore *store.Store, channelProvider *channelProvider.ChannelProvider, assets embed.FS) *Handler {
-	return &Handler{
-		RiotClient: apis.NewRiotClient(httpClient, apis.LolEsportsConfig{
-			BaseUrl: config.LolEsportsApiUrl,
-			Secret:  config.LolEsportsSecret,
-		}),
-		TwitchClient: apis.NewTwitchClient(httpClient, apis.TwitchConfig{
-			TwitchClientId: config.TwitchClientId,
-			UserAgent:      config.TwitchUserAgent,
-			Codecs:         []string{"h264", "h265", "av1"},
-		}),
-		ChannelProvider: channelProvider,
-		Store:           sqlStore,
-		Config: RouterConfig{
-			ApplicationUrl: config.ApplicationUrl,
-			CacheTTL:       config.CacheTTL,
-		},
-		Assets: assets,
-	}
-}
-
 func NewRouter(handler *Handler, webInterface embed.FS) *Server {
-	if !handler.Config.DevMode {
-		gin.SetMode(gin.ReleaseMode)
-	}
+	e := echo.New()
 
-	r := gin.Default()
+	e.Use(middleware.Recover())
+	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
+		LogURI:      true,
+		LogStatus:   true,
+		HandleError: true,
+		LogMethod:   true,
+		LogLatency:  true,
+		LogValuesFunc: func(c *echo.Context, v middleware.RequestLoggerValues) error {
+			fmt.Println(Log(v.URI, v.Status, v.Method, v.Latency))
+			return nil
+		},
+	}))
+	e.Use(middleware.Secure())
+	e.Use(middleware.BodyLimit(10 << 20))
 
 	assetsFS, err := fs.Sub(handler.Assets, "assets")
 	if err != nil {
@@ -129,7 +138,7 @@ func NewRouter(handler *Handler, webInterface embed.FS) *Server {
 		panic(err)
 	}
 
-	api := r.Group("/api")
+	api := e.Group("/api")
 	{
 		api.GET("/leagues", handler.getLeaguesHandler)
 
@@ -144,21 +153,20 @@ func NewRouter(handler *Handler, webInterface embed.FS) *Server {
 		api.GET("/matches/:id/image", handler.generateImage)
 	}
 
-	tv := r.Group("/tv")
+	tv := e.Group("/tv")
 	{
 		tv.GET("/channels.m3u", handler.m3uHandler)
 		tv.GET("/guide.xml", handler.guideXMLHandler)
 		tv.GET("/stream/:channel", handler.getStreamHandler)
 	}
 
-	r.StaticFS("/static", http.FS(assetsFS))
-
-	registerEmbeddedRoutes(r, webFS)
+	e.StaticFS("/static", assetsFS)
+	e.StaticFS("/", echo.MustSubFS(webFS, "web-app/dist"))
 
 	srv := &Server{
 		Server: &http.Server{
 			Addr:    ":80",
-			Handler: r.Handler(),
+			Handler: e,
 		},
 	}
 
