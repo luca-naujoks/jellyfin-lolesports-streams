@@ -78,14 +78,6 @@ func (c *Cache) SetGuideCache(guide []byte, channels []types.Channel) {
 	c.guideCache.mu.Lock()
 	defer c.guideCache.mu.Unlock()
 
-	if c.guideCache.guide == nil {
-		c.guideCache = guideCache{
-			guide:     nil,
-			hash:      [32]byte{},
-			createdAt: time.Time{},
-		}
-	}
-
 	h, err := hashChannels(channels)
 	if err != nil {
 		return

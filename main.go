@@ -3,9 +3,10 @@ package main
 import (
 	"embed"
 	"fmt"
-	"jellyfin-lolesports-streams/internal/api"
+	"jellyfin-lolesports-streams/internal/channelProvider"
 	"jellyfin-lolesports-streams/internal/store"
 	"jellyfin-lolesports-streams/internal/types"
+	"jellyfin-lolesports-streams/internal/webServer"
 	"net/http"
 	"os"
 	"time"
@@ -43,13 +44,21 @@ func main() {
 	fmt.Print("\r\033[2K")
 	fmt.Printf("Creating New SQliteStore... OK\n")
 
+	fmt.Print("Registering Channel Providers...")
+	chProvider, err := channelProvider.InitChannelProvider(config, SQLStore)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Print("\r\033[2K")
+	fmt.Printf("Registering Channel Providers... OK\n")
+
 	fmt.Print("Creating New Handler...")
-	handler := api.NewHandler(httpClient, config, SQLStore, assets)
+	handler := webServer.NewHandler(httpClient, config, SQLStore, chProvider, assets)
 	fmt.Print("\r\033[2K")
 	fmt.Printf("Creating New Handler... OK\n")
 
 	fmt.Print("Creating New Web Router...")
-	srv := api.NewRouter(handler, webInterface)
+	srv := webServer.NewRouter(handler, webInterface)
 	fmt.Print("\r\033[2K")
 	fmt.Printf("Creating New Web Router... OK\n")
 

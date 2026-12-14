@@ -1,21 +1,18 @@
-package api
+package webServer
 
 import (
-	"bytes"
 	"context"
 	"embed"
 	"errors"
 	"io/fs"
-	"jellyfin-lolesports-streams/internal/lolesports"
+	"jellyfin-lolesports-streams/internal/apis"
+	"jellyfin-lolesports-streams/internal/channelProvider"
 	"jellyfin-lolesports-streams/internal/store"
-	"jellyfin-lolesports-streams/internal/streamProvider"
 	"jellyfin-lolesports-streams/internal/types"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
-	"path"
-	"strings"
 	"syscall"
 	"time"
 
@@ -33,12 +30,43 @@ type RouterConfig struct {
 }
 
 type Handler struct {
-	RiotClient   *lolesports.Client
-	TwitchClient *streamProvider.TwitchClient
-	Store        *store.Store
-	Cache        store.Cache
-	Config       RouterConfig
-	Assets       embed.FS
+	RiotClient      *apis.LolEsportsClient
+	TwitchClient    *apis.TwitchClient
+	ChannelProvider *channelProvider.ChannelProvider
+	Store           *store.Store
+	Cache           store.Cache
+	Config          RouterConfig
+	Assets          embed.FS
+}
+
+type Response struct {
+	Success bool       `json:"success"`
+	Data    any        `json:"data,omitempty"`
+	Error   *ErrorInfo `json:"error,omitempty"`
+}
+
+type ErrorInfo struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+func OK(c *gin.Context, data any) {
+	c.JSON(http.StatusOK, Response{
+		Success: true,
+		Data:    data,
+	})
+	return
+}
+
+func Fail(c *gin.Context, code int, message string) {
+	c.JSON(code, Response{
+		Success: false,
+		Error: &ErrorInfo{
+			Code:    code,
+			Message: message,
+		},
+	})
+	return
 }
 
 func (s *Server) Run(c chan<- error) {
@@ -63,18 +91,19 @@ func (s *Server) ShutdownHttpServer() {
 	log.Println("Server exiting")
 }
 
-func NewHandler(httpClient *http.Client, config types.MainConfig, sqlStore *store.Store, assets embed.FS) *Handler {
+func NewHandler(httpClient *http.Client, config types.MainConfig, sqlStore *store.Store, channelProvider *channelProvider.ChannelProvider, assets embed.FS) *Handler {
 	return &Handler{
-		RiotClient: lolesports.NewRiotClient(httpClient, lolesports.Config{
+		RiotClient: apis.NewRiotClient(httpClient, apis.LolEsportsConfig{
 			BaseUrl: config.LolEsportsApiUrl,
 			Secret:  config.LolEsportsSecret,
 		}),
-		TwitchClient: streamProvider.NewTwitchClient(httpClient, streamProvider.TwitchConfig{
+		TwitchClient: apis.NewTwitchClient(httpClient, apis.TwitchConfig{
 			TwitchClientId: config.TwitchClientId,
 			UserAgent:      config.TwitchUserAgent,
 			Codecs:         []string{"h264", "h265", "av1"},
 		}),
-		Store: sqlStore,
+		ChannelProvider: channelProvider,
+		Store:           sqlStore,
 		Config: RouterConfig{
 			ApplicationUrl: config.ApplicationUrl,
 			CacheTTL:       config.CacheTTL,
@@ -104,12 +133,15 @@ func NewRouter(handler *Handler, webInterface embed.FS) *Server {
 	{
 		api.GET("/leagues", handler.getLeaguesHandler)
 
+		api.GET("/channel-provider", handler.getChannelProviders)
+		api.GET("/twitch/channels/:login", handler.getTwitchChannel)
+
 		api.GET("/channels", handler.GetChannelsHandler)
 		api.GET("/channels/:id", handler.GetChannelHandler)
 		api.POST("/channels", handler.CreateChannelHandler)
 		api.PUT("/channels/:id", handler.UpdateChannelHandler)
 		api.DELETE("/channels/:id", handler.DeleteChannelHandler)
-		api.GET("/image/match/:id", handler.generateImage)
+		api.GET("/matches/:id/image", handler.generateImage)
 	}
 
 	tv := r.Group("/tv")
@@ -117,7 +149,6 @@ func NewRouter(handler *Handler, webInterface embed.FS) *Server {
 		tv.GET("/channels.m3u", handler.m3uHandler)
 		tv.GET("/guide.xml", handler.guideXMLHandler)
 		tv.GET("/stream/:channel", handler.getStreamHandler)
-
 	}
 
 	r.StaticFS("/static", http.FS(assetsFS))
@@ -132,43 +163,4 @@ func NewRouter(handler *Handler, webInterface embed.FS) *Server {
 	}
 
 	return srv
-}
-
-func registerEmbeddedRoutes(r *gin.Engine, content fs.FS) {
-	// Generic web application dist paths
-	r.GET("/assets/*filepath", func(c *gin.Context) {
-		serveEmbeddedFile(c.Writer, c.Request, content, "assets", c.Param("filepath"))
-	})
-	r.GET("/favicon.ico", func(c *gin.Context) {
-		serveEmbeddedFile(c.Writer, c.Request, content, "", "favicon.svg")
-	})
-	r.GET("/", func(c *gin.Context) {
-		if strings.HasPrefix(c.Request.URL.String(), "/assets/") {
-			http.NotFound(c.Writer, c.Request)
-			return
-		}
-		serveEmbeddedFile(c.Writer, c.Request, content, "", "index.html")
-	})
-}
-
-func serveEmbeddedFile(w http.ResponseWriter, r *http.Request, content fs.FS, prefix string, filepath string) {
-	if filepath == "" || strings.HasSuffix(filepath, "/") {
-		filepath = path.Join(filepath, "index.html")
-	}
-
-	fullPath := path.Join(prefix, filepath)
-
-	data, err := fs.ReadFile(content, fullPath)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-
-	http.ServeContent(
-		w,
-		r,
-		path.Base(fullPath),
-		time.Time{},
-		bytes.NewReader(data),
-	)
 }

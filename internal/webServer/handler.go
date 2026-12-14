@@ -1,9 +1,8 @@
-package api
+package webServer
 
 import (
-	"context"
 	"fmt"
-	"jellyfin-lolesports-streams/internal/lolesports"
+	"jellyfin-lolesports-streams/internal/imageGenerator"
 	"jellyfin-lolesports-streams/internal/types"
 	"jellyfin-lolesports-streams/internal/xml"
 	"maps"
@@ -45,7 +44,7 @@ func (h *Handler) guideXMLHandler(c *gin.Context) {
 
 	h.Store.Events = events
 
-	guide, err := xml.GenerateTVGuide(leagueChannels, events, h.Config.ApplicationUrl)
+	guide, err := xml.GenerateGuide(leagueChannels, h.ChannelProvider)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, err.Error())
 		return
@@ -58,7 +57,7 @@ func (h *Handler) guideXMLHandler(c *gin.Context) {
 func (h *Handler) m3uHandler(c *gin.Context) {
 	channels := h.Store.GetAll()
 
-	m3u := xml.GenerateM3u(channels, fmt.Sprintf("%s/tv/stream/", h.Config.ApplicationUrl))
+	m3u := xml.GenerateM3u(channels, h.Config.ApplicationUrl)
 
 	c.Data(
 		http.StatusOK,
@@ -81,7 +80,13 @@ func (h *Handler) getStreamHandler(c *gin.Context) {
 		return
 	}
 
-	playlistUrl, err := h.TwitchClient.GetTwitchStreamPlaylist(context.Background(), channel)
+	provider, err := h.ChannelProvider.GetProviderById(channels[idx].Provider)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	playlistUrl, err := provider.GetPlaylistUrl(channel)
 
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, err.Error())
@@ -94,69 +99,69 @@ func (h *Handler) getStreamHandler(c *gin.Context) {
 func (h *Handler) GetChannelsHandler(c *gin.Context) {
 	channels := h.Store.GetAll()
 
-	c.JSON(http.StatusOK, channels)
+	OK(c, channels)
 }
 func (h *Handler) GetChannelHandler(c *gin.Context) {
 	channelId := c.Param("id")
 
 	channel, err := h.Store.GetByID(channelId)
 	if err != nil {
-		c.JSON(http.StatusNotFound, err.Error())
+		Fail(c, http.StatusNotFound, err.Error())
 		return
 	}
 
-	c.JSON(http.StatusOK, channel)
+	OK(c, channel)
 }
 
 func (h *Handler) CreateChannelHandler(c *gin.Context) {
 	var channel types.Channel
 	err := c.ShouldBind(&channel)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, err.Error())
+		Fail(c, http.StatusBadRequest, err.Error())
 		return
 	}
 	err = h.Store.Add(channel)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, err.Error())
+		Fail(c, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	c.JSON(http.StatusCreated, channel)
+	OK(c, channel)
 }
 func (h *Handler) UpdateChannelHandler(c *gin.Context) {
 	var channel types.Channel
 	err := c.ShouldBind(&channel)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, err.Error())
+		Fail(c, http.StatusBadRequest, err.Error())
 		return
 	}
 	err = h.Store.Update(channel)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, err.Error())
+		Fail(c, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	c.JSON(http.StatusNoContent, gin.H{})
+	OK(c, gin.H{})
 }
 func (h *Handler) DeleteChannelHandler(c *gin.Context) {
 	id := c.Param("id")
 
 	err := h.Store.Delete(id)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, err.Error())
+		Fail(c, http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusNoContent, gin.H{})
+	OK(c, gin.H{})
 }
 
 func (h *Handler) getLeaguesHandler(c *gin.Context) {
 	leagues, err := h.RiotClient.RequestAllLeagues()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, err.Error())
+		Fail(c, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	c.JSON(http.StatusOK, leagues)
+	OK(c, leagues)
 }
 
 func (h *Handler) generateImage(c *gin.Context) {
@@ -188,7 +193,7 @@ func (h *Handler) generateImage(c *gin.Context) {
 		h.Store.Events = events
 	}
 
-	idx := slices.IndexFunc(h.Store.Events, func(event types.Event) bool {
+	idx := slices.IndexFunc(h.Store.Events, func(event types.LeagueEvent) bool {
 		return event.ID == matchId
 	})
 
@@ -205,7 +210,7 @@ func (h *Handler) generateImage(c *gin.Context) {
 		return
 	}
 
-	image, err := lolesports.GenerateVsImage(event.Teams, h.Assets)
+	image, err := imageGenerator.GenerateVsImage(event.Teams, h.Assets)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, err.Error())
 		return

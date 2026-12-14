@@ -4,7 +4,7 @@ import (
 	"time"
 )
 
-type Event struct {
+type LeagueEvent struct {
 	ID        string
 	League    string
 	Stage     string
@@ -21,10 +21,10 @@ type Team struct {
 }
 
 type Channel struct {
-	ID       string   `json:"id"`   // Required
-	Name     string   `json:"name"` // Required
-	Provider string   `json:"provider"`
-	Leagues  []League `json:"leagues"`
+	ID       string   `json:"id"`       // Required
+	Name     string   `json:"name"`     // Required
+	Provider string   `json:"provider"` // Required --> Twitch Live / LoLEsports
+	Leagues  []League `json:"leagues"`  // only present for LoLEsports Provider
 	Language string   `json:"language"`
 	IconUrl  string   `json:"icon_url"`
 }
@@ -49,4 +49,24 @@ type MainConfig struct {
 
 	LolEsportsSecret string
 	LolEsportsApiUrl string
+}
+
+type ProgramEntry struct {
+	Channel string
+	Start   time.Time
+	Stop    time.Time
+
+	Title       string
+	SubTitle    string
+	Description string
+	Category    string
+	IconURL     string
+	Images      []ProgramImage
+}
+
+type ProgramImage struct {
+	Type   string
+	Size   int
+	Orient string
+	URL    string
 }

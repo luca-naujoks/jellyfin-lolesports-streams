@@ -1,6 +1,6 @@
 services:
   jellyfin:
-    image: docker.io/jellyfin/jellyfin:12
+    image: docker.io/jellyfin/jellyfin:latest
     container_name: jellyfin-dev
     ports:
       - "8096:8096"

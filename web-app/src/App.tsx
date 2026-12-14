@@ -1,61 +1,21 @@
-import {createSignal, For, onSettled, Show,} from "solid-js";
+import {createMemo, createSignal, For, Loading, refresh, Show,} from "solid-js";
 
 import "./App.css";
 
-import {ChannelCard} from "../components/channelCard";
-import {CreateChannelCard} from "../components/createChannelCard";
-import {ChannelForm} from "../components/channelForm";
+import {IChannel} from "./interfaces";
+import {jellyTvAPI} from "./lib/api/client";
+import {ChannelCard} from "../components/cards/channelCard";
+import {CreateChannelCard} from "../components/cards/createChannelCard";
+import {ChannelForm} from "../components/form/channelForm";
 
 export default function App() {
-    const [channels, setChannels] = createSignal<Channel[]>([]);
-    const [availableLeagues, setAvailableLeagues] =
-        createSignal<League[]>([]);
+    const channels = createMemo(() => jellyTvAPI.getChannels())
 
     const [formOpen, setFormOpen] = createSignal(false);
     const [editingChannel, setEditingChannel] =
-        createSignal<Channel | undefined>(undefined);
+        createSignal<IChannel | undefined>(undefined);
 
-    async function channelFetcher(): Promise<Channel[]> {
-        const response = await fetch("/api/channels");
-
-        if (!response.ok) {
-            throw new Error("Failed to fetch channels");
-        }
-
-        return await response.json();
-    }
-
-    async function loadChannels() {
-        try {
-            const data = await channelFetcher();
-            setChannels(data);
-        } catch (error) {
-            console.error(error);
-        }
-    }
-
-    async function loadLeagues() {
-        try {
-            const response = await fetch("/api/leagues");
-
-            if (!response.ok) {
-                throw new Error("Failed to fetch leagues");
-            }
-
-            setAvailableLeagues(await response.json());
-        } catch (error) {
-            console.error(error);
-        }
-    }
-
-    onSettled(
-        () => {
-            void loadChannels();
-            void loadLeagues();
-        }
-    )
-
-    function onEdit(channel: Channel) {
+    function onEdit(channel: IChannel) {
         setEditingChannel(channel);
         setFormOpen(true);
     }
@@ -70,65 +30,47 @@ export default function App() {
         setEditingChannel(undefined);
     }
 
-    async function saveChannel(channel: Channel) {
+    async function saveChannel(channel: IChannel) {
         const editing = editingChannel() !== undefined;
 
-        const url = editing
-            ? `/api/channels/${encodeURIComponent(channel.id)}`
-            : "/api/channels";
+        editing ? await jellyTvAPI.updateChannel(channel) : await jellyTvAPI.createChannel(channel)
 
-        const response = await fetch(url, {
-            method: editing ? "PUT" : "POST",
-            headers: {
-                "Content-Type": "application/json",
-            },
-            body: JSON.stringify(channel),
-        });
-
-        if (!response.ok) {
-            const message = await response.text();
-
-            throw new Error(
-                message || `Failed to save channel (${response.status})`
-            );
-        }
-
-        await loadChannels();
+        await refresh(channels)
         closeForm();
     }
 
     return (
-        <main class="app">
+        <main class="flex bg-[#282c34] min-h-screen text-white">
             <section class="channels-page">
-                <h1>Jellyfin LoL Esports Bridge</h1>
+                <h1 class={"text-4xl font-semibold my-4"}>Jellyfin LoL Esports Bridge</h1>
 
-                <div class="channels-page__heading">
+                <div id={"header"} class="flex justify-between items-center gap-4 mb-6">
                     <div>
-                        <h2>Channels</h2>
-                        <p>Manage your live TV broadcasters</p>
+                        <h2 class={"text-2xl font-semibold mb-1"}>Channels</h2>
+                        <span class={"text-[#a1a1ad]"}>Manage your live TV broadcasters</span>
                     </div>
 
                     <span>{channels()?.length} channels</span>
                 </div>
 
                 <div class="channels-grid">
-                    <For each={channels()}>
-                        {(channel) => (
-                            <ChannelCard
-                                channel={channel}
-                                onEdit={onEdit}
-                            />
-                        )}
-                    </For>
-
-                    <CreateChannelCard onCreate={onCreate}/>
+                    <Loading on={channels()}>
+                        <For each={channels()}>
+                            {(channel) => (
+                                <ChannelCard
+                                    channel={channel}
+                                    onEdit={onEdit}
+                                />
+                            )}
+                        </For>
+                        <CreateChannelCard onCreate={onCreate}/>
+                    </Loading>
                 </div>
             </section>
 
             <Show when={formOpen()}>
                 <ChannelForm
                     channel={editingChannel()}
-                    availableLeagues={availableLeagues()}
                     onSave={saveChannel}
                     onClose={closeForm}
                 />

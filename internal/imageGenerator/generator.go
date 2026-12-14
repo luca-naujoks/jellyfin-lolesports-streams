@@ -1,4 +1,4 @@
-package lolesports
+package imageGenerator
 
 import (
 	"bytes"
@@ -49,7 +49,7 @@ func GenerateVsImage(teams []types.Team, assets embed.FS) ([]byte, error) {
 		return nil, err
 	}
 	defer func(face font.Face) {
-		err := face.Close()
+		err = face.Close()
 		if err != nil {
 			fmt.Println(err.Error())
 		}
@@ -75,7 +75,7 @@ func requestImage(imageUrl string) (image.Image, error) {
 		return nil, err
 	}
 	defer func(Body io.ReadCloser) {
-		err := Body.Close()
+		err = Body.Close()
 		if err != nil {
 			fmt.Println(err.Error())
 		}

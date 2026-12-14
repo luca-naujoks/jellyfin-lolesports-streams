@@ -1,4 +1,4 @@
-package lolesports
+package apis
 
 import (
 	"context"
@@ -12,12 +12,12 @@ import (
 	"time"
 )
 
-type Client struct {
+type LolEsportsClient struct {
 	http   *http.Client
-	config Config
+	config LolEsportsConfig
 }
 
-type Config struct {
+type LolEsportsConfig struct {
 	BaseUrl string
 	Secret  string
 }
@@ -64,14 +64,14 @@ type ScheduleResponse struct {
 	} `json:"data"`
 }
 
-func NewRiotClient(client *http.Client, config Config) *Client {
+func NewRiotClient(client *http.Client, config LolEsportsConfig) *LolEsportsClient {
 	if client == nil {
 		client = http.DefaultClient
 	}
-	return &Client{http: client, config: config}
+	return &LolEsportsClient{http: client, config: config}
 }
 
-func (c Client) httpRequest(req *http.Request) ([]byte, error) {
+func (c LolEsportsClient) httpRequest(req *http.Request) ([]byte, error) {
 	req.Header.Set("x-api-key", c.config.Secret)
 
 	res, err := c.http.Do(req)
@@ -99,7 +99,7 @@ func (c Client) httpRequest(req *http.Request) ([]byte, error) {
 }
 
 // RequestAllLeagues Request Leagues eg. LCK Worlds, MSI, LEC...
-func (c Client) RequestAllLeagues() ([]types.League, error) {
+func (c LolEsportsClient) RequestAllLeagues() ([]types.League, error) {
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, fmt.Sprintf("%s/getLeagues?hl=en-US", c.config.BaseUrl), nil)
 	if err != nil {
 		return nil, err
@@ -124,7 +124,7 @@ func (c Client) RequestAllLeagues() ([]types.League, error) {
 	return response.Data.Leagues, nil
 }
 
-func (c Client) RequestLeagueSchedule(leagueIds []string) ([]types.Event, error) {
+func (c LolEsportsClient) RequestLeagueSchedule(leagueIds []string) ([]types.LeagueEvent, error) {
 	ids := strings.Join(leagueIds, ",")
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, fmt.Sprintf("%s/getSchedule?hl=en-US&leagueId=%s", c.config.BaseUrl, ids), nil)
 	if err != nil {
@@ -143,7 +143,7 @@ func (c Client) RequestLeagueSchedule(leagueIds []string) ([]types.Event, error)
 		return nil, err
 	}
 
-	var events []types.Event
+	var events []types.LeagueEvent
 
 	for i := range response.Data.Schedule.Events {
 		if response.Data.Schedule.Events[i].Type != "match" {
@@ -156,7 +156,7 @@ func (c Client) RequestLeagueSchedule(leagueIds []string) ([]types.Event, error)
 
 		event := response.Data.Schedule.Events[i]
 
-		eventStruct := types.Event{
+		eventStruct := types.LeagueEvent{
 			ID:        event.Match.ID,
 			League:    event.League.Slug,
 			Stage:     event.BlockName,
