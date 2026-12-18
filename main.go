@@ -3,11 +3,11 @@ package main
 import (
 	"embed"
 	"fmt"
-	"jellyfin-lolesports-streams/internal/apis"
-	"jellyfin-lolesports-streams/internal/channelProvider"
-	"jellyfin-lolesports-streams/internal/store"
-	"jellyfin-lolesports-streams/internal/types"
-	"jellyfin-lolesports-streams/internal/webServer"
+	"jellytv-bridge/internal/apis"
+	"jellytv-bridge/internal/channelProvider"
+	"jellytv-bridge/internal/store"
+	"jellytv-bridge/internal/types"
+	"jellytv-bridge/internal/webServer"
 	"net/http"
 	"os"
 	"time"
@@ -65,6 +65,7 @@ func main() {
 		}),
 		ChannelProvider: chProvider,
 		Store:           SQLStore,
+		Cache:           store.Cache{},
 		Config: webServer.RouterConfig{
 			ApplicationUrl: config.ApplicationUrl,
 			CacheTTL:       config.CacheTTL,

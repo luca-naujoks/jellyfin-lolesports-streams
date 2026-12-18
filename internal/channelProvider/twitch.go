@@ -3,9 +3,9 @@ package channelProvider
 import (
 	"context"
 	"fmt"
-	"jellyfin-lolesports-streams/internal/apis"
-	"jellyfin-lolesports-streams/internal/store"
-	"jellyfin-lolesports-streams/internal/types"
+	"jellytv-bridge/internal/apis"
+	"jellytv-bridge/internal/store"
+	"jellytv-bridge/internal/types"
 	"net/http"
 	"time"
 )

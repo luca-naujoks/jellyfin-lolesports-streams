@@ -3,9 +3,9 @@ package webServer
 import (
 	"context"
 	"fmt"
-	"jellyfin-lolesports-streams/internal/imageGenerator"
-	"jellyfin-lolesports-streams/internal/types"
-	"jellyfin-lolesports-streams/internal/xml"
+	"jellytv-bridge/internal/imageGenerator"
+	"jellytv-bridge/internal/types"
+	"jellytv-bridge/internal/xml"
 	"maps"
 	"net/http"
 	"slices"

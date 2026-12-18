@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"jellyfin-lolesports-streams/internal/types"
+	"jellytv-bridge/internal/types"
 	"net/http"
 	"strings"
 	"time"

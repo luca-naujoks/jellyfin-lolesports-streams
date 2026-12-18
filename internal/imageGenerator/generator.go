@@ -10,7 +10,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
-	"jellyfin-lolesports-streams/internal/types"
+	"jellytv-bridge/internal/types"
 	"net/http"
 
 	"golang.org/x/image/font"

@@ -29,9 +29,11 @@ export function ChannelForm(props: ChannelFormProps) {
 
     function toggleLeague(league: ILeague) {
         setChannel((s) => {
-            s.leagues.includes(league)
-                ? s.leagues.filter((l) => l.id !== league.id)
-                : s.leagues = [...s.leagues, league]
+            const leagues = s.leagues ?? [];
+
+            s.leagues = leagues.some(l => l.id === league.id)
+                ? leagues.filter(l => l.id !== league.id)
+                : [...leagues, league]
         })
     }
 
@@ -67,6 +69,10 @@ export function ChannelForm(props: ChannelFormProps) {
         () => channel.id.trim(),
 
         (id: string) => {
+            if (!isEditing()) {
+                return
+            }
+
             setError("")
 
             if (!id) return
@@ -145,6 +151,7 @@ export function ChannelForm(props: ChannelFormProps) {
                                 onChange={(event) => setChannel((s) => {
                                     s.provider = event.currentTarget.value
                                 })}
+                                disabled={isEditing()}
                             >
                                 <For each={channelProvider()}>
                                     {(option, index) =>
@@ -184,7 +191,7 @@ export function ChannelForm(props: ChannelFormProps) {
                                         <label class="channel-form__league">
                                             <input
                                                 type="checkbox"
-                                                checked={channel.leagues.includes(league)}
+                                                checked={channel.leagues?.some(l => l.id === league.id) ?? false}
                                                 onChange={() => toggleLeague(league)}
                                             />
                                             <span>{league.name}</span>

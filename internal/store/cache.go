@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/gob"
-	"jellyfin-lolesports-streams/internal/types"
+	"jellytv-bridge/internal/types"
 	"sync"
 	"time"
 )
@@ -20,10 +20,10 @@ type imageCache struct {
 }
 
 type guideCache struct {
-	mu        sync.RWMutex
-	guide     []byte
-	hash      [32]byte
-	createdAt time.Time
+	mu             sync.RWMutex
+	programEntries []types.ProgramEntry
+	hash           [32]byte
+	createdAt      time.Time
 }
 
 func (c *Cache) GetImageCache(key string) ([]byte, bool) {
@@ -50,8 +50,8 @@ func (c *Cache) SetImageCache(image []byte, key string) {
 	c.imageCache.images[key] = image
 }
 
-func (c *Cache) GetGuideCache(channels []types.Channel, ttl time.Duration) ([]byte, bool) {
-	h, err := hashChannels(channels)
+func (c *Cache) GetGuideCache(channel types.Channel, ttl time.Duration) ([]types.ProgramEntry, bool) {
+	h, err := hashChannels(channel)
 	if err != nil {
 		return nil, false
 	}
@@ -59,7 +59,7 @@ func (c *Cache) GetGuideCache(channels []types.Channel, ttl time.Duration) ([]by
 	c.guideCache.mu.RLock()
 	defer c.guideCache.mu.RUnlock()
 
-	if c.guideCache.guide == nil {
+	if c.guideCache.programEntries == nil {
 		return nil, false
 	}
 
@@ -71,26 +71,26 @@ func (c *Cache) GetGuideCache(channels []types.Channel, ttl time.Duration) ([]by
 		return nil, false
 	}
 
-	return c.guideCache.guide, true
+	return c.guideCache.programEntries, true
 }
 
-func (c *Cache) SetGuideCache(guide []byte, channels []types.Channel) {
+func (c *Cache) SetGuideCache(entries []types.ProgramEntry, channel types.Channel) {
 	c.guideCache.mu.Lock()
 	defer c.guideCache.mu.Unlock()
 
-	h, err := hashChannels(channels)
+	h, err := hashChannels(channel)
 	if err != nil {
 		return
 	}
 
 	c.guideCache.hash = h
-	c.guideCache.guide = guide
+	c.guideCache.programEntries = entries
 	c.guideCache.createdAt = time.Now()
 }
 
-func hashChannels(channels []types.Channel) ([32]byte, error) {
+func hashChannels(channel types.Channel) ([32]byte, error) {
 	var bytesBuffer bytes.Buffer
-	err := gob.NewEncoder(&bytesBuffer).Encode(channels)
+	err := gob.NewEncoder(&bytesBuffer).Encode(channel)
 	if err != nil {
 		return [32]byte{}, err
 	}

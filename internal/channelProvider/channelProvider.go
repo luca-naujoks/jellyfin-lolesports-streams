@@ -3,8 +3,8 @@ package channelProvider
 import (
 	"errors"
 	"fmt"
-	"jellyfin-lolesports-streams/internal/store"
-	"jellyfin-lolesports-streams/internal/types"
+	"jellytv-bridge/internal/store"
+	"jellytv-bridge/internal/types"
 	"net/http"
 )
 

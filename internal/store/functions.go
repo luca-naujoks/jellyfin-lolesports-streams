@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"jellyfin-lolesports-streams/internal/types"
+	"jellytv-bridge/internal/types"
 )
 
 func (s *Store) GetAll() []types.Channel {

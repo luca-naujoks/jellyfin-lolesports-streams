@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"jellyfin-lolesports-streams/internal/types"
+	"jellytv-bridge/internal/types"
 	"os"
 	"path/filepath"
 

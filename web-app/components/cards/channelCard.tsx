@@ -32,28 +32,30 @@ export function ChannelCard(props: ChannelCardProps) {
                 </span>
             </header>
 
-            <div>
-                <p class="mb-2 text-[#898995]">
-                    Assigned leagues
-                </p>
+            <Show when={props.channel.leagues}>
+                <div>
+                    <p class="mb-2 text-[#898995]">
+                        Assigned leagues
+                    </p>
 
-                <div class="flex flex-wrap gap-2">
-                    <Show when={props.channel.leagues?.length}
-                          fallback={<span class="text-[#858590]">No leagues assigned</span>}>
-                        <For each={props.channel.leagues}>
-                            {(league) => (
-                                <span class="bg-[#383044] text-[#d4baf7] py-1 px-3 rounded-md">
+                    <div class="flex flex-wrap gap-2">
+                        <Show when={props.channel.leagues?.length}
+                              fallback={<span class="text-[#858590]">No leagues assigned</span>}>
+                            <For each={props.channel.leagues}>
+                                {(league) => (
+                                    <span class="bg-[#383044] text-[#d4baf7] py-1 px-3 rounded-md">
                                     {league.name}
                                 </span>
-                            )}
-                        </For>
-                    </Show>
+                                )}
+                            </For>
+                        </Show>
+                    </div>
                 </div>
-            </div>
+            </Show>
 
             <button
                 type="button"
-                class="channel-card__edit bg-[#383041] hover:bg-[#4b3b5a]"
+                class="channel-card__edit bg-[#383041] hover:bg-[#4b3b5a] mt-auto"
                 onClick={() => props.onEdit(props.channel)}
                 aria-label={`Edit ${props.channel.name}`}
             >

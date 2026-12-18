@@ -12,12 +12,13 @@ services:
     extra_hosts:
       - "host.containers.internal:host-gateway"
     restart: unless-stopped
-  jellyBridge:
+  jellyTV-Bridge:
     build:
       context: .
       dockerfile: Dockerfile
-    image: jellybridge:latest
-    container_name: jellyBridge
+    image: jellytv-bridge:latest
+    pull_policy: build
+    container_name: jellytv-bridge
     volumes:
       - ./dev/bridge:/app/db
     restart: unless-stopped

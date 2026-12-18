@@ -1,4 +1,4 @@
-module jellyfin-lolesports-streams
+module jellytv-bridge
 
 go 1.27
 

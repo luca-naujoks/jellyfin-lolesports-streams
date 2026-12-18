@@ -3,8 +3,8 @@ package xml
 import (
 	"encoding/xml"
 	"fmt"
-	"jellyfin-lolesports-streams/internal/channelProvider"
-	"jellyfin-lolesports-streams/internal/types"
+	"jellytv-bridge/internal/channelProvider"
+	"jellytv-bridge/internal/types"
 	"strings"
 )
 

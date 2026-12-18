@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"jellyfin-lolesports-streams/internal/apis"
-	"jellyfin-lolesports-streams/internal/channelProvider"
-	"jellyfin-lolesports-streams/internal/store"
+	"jellytv-bridge/internal/apis"
+	"jellytv-bridge/internal/channelProvider"
+	"jellytv-bridge/internal/store"
 	"log"
 	"net/http"
 	"os"
@@ -133,11 +133,6 @@ func NewRouter(handler *Handler, webInterface embed.FS) *Server {
 		panic(err)
 	}
 
-	webFS, err := fs.Sub(webInterface, "web-app/dist/client")
-	if err != nil {
-		panic(err)
-	}
-
 	api := e.Group("/api")
 	{
 		api.GET("/leagues", handler.getLeaguesHandler)
@@ -161,7 +156,7 @@ func NewRouter(handler *Handler, webInterface embed.FS) *Server {
 	}
 
 	e.StaticFS("/static", assetsFS)
-	e.StaticFS("/", echo.MustSubFS(webFS, "web-app/dist"))
+	e.StaticFS("/", echo.MustSubFS(webInterface, "web-app/dist/client"))
 
 	srv := &Server{
 		Server: &http.Server{

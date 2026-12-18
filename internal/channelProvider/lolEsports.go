@@ -3,21 +3,23 @@ package channelProvider
 import (
 	"context"
 	"fmt"
-	"jellyfin-lolesports-streams/internal/apis"
-	"jellyfin-lolesports-streams/internal/store"
-	"jellyfin-lolesports-streams/internal/types"
+	"jellytv-bridge/internal/apis"
+	"jellytv-bridge/internal/store"
+	"jellytv-bridge/internal/types"
 	"net/http"
 	"time"
 )
 
 type LoLEsportsProvider struct {
 	ApplicationUrl   string
+	CacheTTL         time.Duration
 	TwitchClient     *apis.TwitchClient
 	LolEsportsClient *apis.LolEsportsClient
 	Store            *store.Store
+	Cache            *store.Cache
 }
 
-func NewLoLEsportsProvider(client *http.Client, config types.MainConfig, store *store.Store) LoLEsportsProvider {
+func NewLoLEsportsProvider(client *http.Client, config types.MainConfig, channelStore *store.Store) LoLEsportsProvider {
 	LoLEsportsClient := apis.NewRiotClient(client, apis.LolEsportsConfig{
 		BaseUrl: config.LolEsportsApiUrl,
 		Secret:  config.LolEsportsSecret,
@@ -28,7 +30,14 @@ func NewLoLEsportsProvider(client *http.Client, config types.MainConfig, store *
 		Codecs:         []string{"h264", "h265", "av1"},
 	})
 
-	return LoLEsportsProvider{TwitchClient: TwitchClient, LolEsportsClient: LoLEsportsClient, Store: store, ApplicationUrl: config.ApplicationUrl}
+	return LoLEsportsProvider{
+		TwitchClient:     TwitchClient,
+		LolEsportsClient: LoLEsportsClient,
+		Store:            channelStore,
+		ApplicationUrl:   config.ApplicationUrl,
+		CacheTTL:         config.CacheTTL,
+		Cache:            &store.Cache{},
+	}
 }
 
 func (l LoLEsportsProvider) GetPlaylistUrl(channel string) (string, error) {
@@ -45,6 +54,11 @@ func (l LoLEsportsProvider) GetEvents(channel string) ([]types.ProgramEntry, err
 	leagueChannel, err := l.Store.GetByID(channel)
 	if err != nil {
 		return nil, err
+	}
+
+	entries, hit := l.Cache.GetGuideCache(leagueChannel, l.CacheTTL)
+	if hit {
+		return entries, nil
 	}
 
 	leagueIds := make([]string, 0, len(leagueChannel.Leagues))
@@ -77,7 +91,7 @@ func (l LoLEsportsProvider) GetEvents(channel string) ([]types.ProgramEntry, err
 					Type:   "backdrop",
 					Size:   3,
 					Orient: "L",
-					URL:    fmt.Sprintf("%s/api/assets/594917.jpg", l.ApplicationUrl),
+					URL:    fmt.Sprintf("%s/api/image/match/%s", l.ApplicationUrl, e.ID),
 				}, {
 					Type:   "still",
 					Size:   3,
@@ -90,6 +104,7 @@ func (l LoLEsportsProvider) GetEvents(channel string) ([]types.ProgramEntry, err
 		programEntries = append(programEntries, program)
 	}
 
+	l.Cache.SetGuideCache(programEntries, leagueChannel)
 	return programEntries, nil
 }
 

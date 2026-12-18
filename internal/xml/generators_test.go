@@ -3,7 +3,7 @@ package xml
 import (
 	"bytes"
 	"fmt"
-	"jellyfin-lolesports-streams/internal/types"
+	"jellytv-bridge/internal/types"
 	"os"
 	"testing"
 	"time"
