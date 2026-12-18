@@ -3,12 +3,16 @@ package xml
 import (
 	"encoding/xml"
 	"fmt"
-	"jellyfin-lolesports-streams/internal/types"
+	"jellytv-bridge/internal/channelProvider"
+	"jellytv-bridge/internal/types"
 	"strings"
-	"time"
 )
 
 const xmlTVTimeLayout = "20060102150405 -0700"
+
+type providerLookup interface {
+	GetProviderById(string) (channelProvider.Provider, error)
+}
 
 type xmlProgram struct {
 	XMLName xml.Name `xml:"programme"`
@@ -46,11 +50,24 @@ type xmlTV struct {
 	Programme []xmlProgram `xml:"programme"`
 }
 
-func GenerateTVGuide(availableChannels []types.Channel, availablePrograms []types.Event, applicationUrl string) ([]byte, error) {
+func GenerateM3u(channels []types.Channel, applicationUrl string) []byte {
+	builder := strings.Builder{}
+
+	builder.WriteString("#EXTM3U\n")
+
+	for _, channel := range channels {
+		extInf := fmt.Sprintf("#EXTINF:-1 tvg-id=\"%s\" tvg-logo=\"%s\" group-title=\"%s\",%s\n", channel.ID, channel.IconUrl, channel.Provider, channel.Name)
+		builder.WriteString(extInf)
+		streamUrl := fmt.Sprintf("%s/tv/stream/%s\n", applicationUrl, channel.ID)
+		builder.WriteString(streamUrl)
+	}
+
+	return []byte(builder.String())
+}
+
+func GenerateGuide(availableChannels []types.Channel, channelProvider providerLookup) ([]byte, error) {
 	var programme []xmlProgram
 	var channels []xmlChannel
-
-	leagueChannels := make(map[string][]string)
 
 	for _, ch := range availableChannels {
 		channel := xmlChannel{
@@ -62,40 +79,40 @@ func GenerateTVGuide(availableChannels []types.Channel, availablePrograms []type
 		}
 		channels = append(channels, channel)
 
-		for _, league := range ch.Leagues {
-			leagueChannels[league.Slug] = append(leagueChannels[league.Slug], ch.ID)
+		provider, err := channelProvider.GetProviderById(ch.Provider)
+		if err != nil {
+			return nil, err
 		}
-	}
 
-	for _, p := range availablePrograms {
-		programChannels := leagueChannels[p.League]
+		events, err := provider.GetEvents(ch.ID)
+		if err != nil {
+			return nil, err
+		}
 
-		for _, ch := range programChannels {
+		for _, e := range events {
 			program := xmlProgram{
-				Channel:     ch,
-				Start:       p.StartTime.Format(xmlTVTimeLayout),
-				Stop:        p.StartTime.Add(time.Duration(p.BestOf) * time.Hour).Format(xmlTVTimeLayout),
-				Title:       fmt.Sprintf("%s vs %s - %s", p.Teams[0].Code, p.Teams[1].Code, ch),
-				SubTitle:    fmt.Sprintf("%s - %s - Best of %v", p.League, p.Stage, p.BestOf),
-				Description: generateDescription(p),
-				Category:    "League of Legends",
+				XMLName:     xml.Name{},
+				Channel:     e.Channel,
+				Start:       e.Start.Format(xmlTVTimeLayout),
+				Stop:        e.Stop.Format(xmlTVTimeLayout),
+				Title:       e.Title,
+				SubTitle:    e.SubTitle,
+				Description: e.Description,
+				Category:    e.Category,
 				Icon: &xmlIcon{
-					Src: fmt.Sprintf("%s/api/image/match/%s", applicationUrl, p.ID),
-				},
-				Images: []xmlImage{
-					{
-						Type:   "backdrop",
-						Size:   3,
-						Orient: "L",
-						URL:    fmt.Sprintf("%s/api/assets/594917.jpg", applicationUrl),
-					}, {
-						Type:   "still",
-						Size:   3,
-						Orient: "L",
-						URL:    fmt.Sprintf("%s/api/image/match/%s", applicationUrl, p.ID),
-					},
+					Src: e.IconURL,
 				},
 			}
+
+			for _, i := range e.Images {
+				program.Images = append(program.Images, xmlImage{
+					Type:   i.Type,
+					Size:   i.Size,
+					Orient: i.Orient,
+					URL:    i.URL,
+				})
+			}
+
 			programme = append(programme, program)
 		}
 	}
@@ -113,22 +130,7 @@ func GenerateTVGuide(availableChannels []types.Channel, availablePrograms []type
 	return data, err
 }
 
-func GenerateM3u(channels []types.Channel, baseUrl string) []byte {
-	builder := strings.Builder{}
-
-	builder.WriteString("#EXTM3U\n")
-
-	for _, channel := range channels {
-		extInf := fmt.Sprintf("#EXTINF:-1 tvg-id=\"%s\" tvg-logo=\"%s\" group-title=\"Esports\",%s\n", channel.ID, channel.IconUrl, channel.Name)
-		builder.WriteString(extInf)
-		streamUrl := fmt.Sprintf("%s%s\n", baseUrl, channel.ID)
-		builder.WriteString(streamUrl)
-	}
-
-	return []byte(builder.String())
-}
-
-func generateDescription(event types.Event) string {
+func generateDescription(event types.LeagueEvent) string {
 	var matchType string
 
 	league := event.League

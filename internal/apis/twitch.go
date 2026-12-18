@@ -1,4 +1,4 @@
-package streamProvider
+package apis
 
 import (
 	"bytes"
@@ -22,6 +22,15 @@ type TwitchConfig struct {
 	TwitchClientId string
 	UserAgent      string
 	Codecs         []string
+}
+
+type TwitchChannel struct {
+	Login           string `json:"login"`
+	DisplayName     string `json:"display_name"`
+	Description     string `json:"description"`
+	OfflineImageURL string `json:"offline_image_url"`
+	BannerImageURL  string `json:"banner_image_url"`
+	ProfileImageURL string `json:"profile_image_url"`
 }
 
 type playbackToken struct {
@@ -55,7 +64,7 @@ func (c TwitchClient) postGraphQL(ctx context.Context, payload map[string]any, o
 		return err
 	}
 	defer func(Body io.ReadCloser) {
-		err := Body.Close()
+		err = Body.Close()
 		if err != nil {
 			fmt.Printf("Error: %s\n", err.Error())
 		}
@@ -86,6 +95,46 @@ func (c TwitchClient) GetTwitchStreamPlaylist(ctx context.Context, channel strin
 		})
 
 	return playlistURL, err
+}
+
+func (c TwitchClient) GetTwitchChannel(ctx context.Context, channel string) (TwitchChannel, error) {
+	var response struct {
+		Data struct {
+			User *struct {
+				Login           string `json:"login"`
+				DisplayName     string `json:"displayName"`
+				Description     string `json:"description"`
+				OfflineImageURL string `json:"offlineImageURL"`
+				BannerImageURL  string `json:"bannerImageURL"`
+				ProfileImageURL string `json:"profileImageURL"`
+			} `json:"user"`
+		} `json:"data"`
+		Extensions struct {
+			DurationMilliseconds int    `json:"durationMilliseconds"`
+			RequestID            string `json:"requestID"`
+		} `json:"extensions"`
+	}
+
+	payload := map[string]any{
+		"query": fmt.Sprintf("query { user(login: \"%s\") { id login displayName description offlineImageURL bannerImageURL profileImageURL(width: 300) } }", channel),
+	}
+
+	err := c.postGraphQL(ctx, payload, &response)
+	if err != nil {
+		return TwitchChannel{}, err
+	}
+
+	if response.Data.User == nil {
+		return TwitchChannel{}, errors.New(fmt.Sprintf("twitch user was not found: %s", channel))
+	}
+
+	return TwitchChannel{
+		Login:           response.Data.User.Login,
+		DisplayName:     response.Data.User.DisplayName,
+		OfflineImageURL: response.Data.User.OfflineImageURL,
+		BannerImageURL:  response.Data.User.BannerImageURL,
+		ProfileImageURL: response.Data.User.ProfileImageURL,
+	}, nil
 }
 
 func (c TwitchClient) usherUrl(channel string, extra map[string]string) string {

@@ -3,9 +3,11 @@ package main
 import (
 	"embed"
 	"fmt"
-	"jellyfin-lolesports-streams/internal/api"
-	"jellyfin-lolesports-streams/internal/store"
-	"jellyfin-lolesports-streams/internal/types"
+	"jellytv-bridge/internal/apis"
+	"jellytv-bridge/internal/channelProvider"
+	"jellytv-bridge/internal/store"
+	"jellytv-bridge/internal/types"
+	"jellytv-bridge/internal/webServer"
 	"net/http"
 	"os"
 	"time"
@@ -43,13 +45,36 @@ func main() {
 	fmt.Print("\r\033[2K")
 	fmt.Printf("Creating New SQliteStore... OK\n")
 
-	fmt.Print("Creating New Handler...")
-	handler := api.NewHandler(httpClient, config, SQLStore, assets)
+	fmt.Print("Registering Channel Providers...")
+	chProvider, err := channelProvider.InitChannelProvider(config, SQLStore)
+	if err != nil {
+		panic(err)
+	}
 	fmt.Print("\r\033[2K")
-	fmt.Printf("Creating New Handler... OK\n")
+	fmt.Printf("Registering Channel Providers... OK\n")
+
+	handler := &webServer.Handler{
+		RiotClient: apis.NewRiotClient(httpClient, apis.LolEsportsConfig{
+			BaseUrl: config.LolEsportsApiUrl,
+			Secret:  config.LolEsportsSecret,
+		}),
+		TwitchClient: apis.NewTwitchClient(httpClient, apis.TwitchConfig{
+			TwitchClientId: config.TwitchClientId,
+			UserAgent:      config.TwitchUserAgent,
+			Codecs:         []string{"h264", "h265", "av1"},
+		}),
+		ChannelProvider: chProvider,
+		Store:           SQLStore,
+		Cache:           store.Cache{},
+		Config: webServer.RouterConfig{
+			ApplicationUrl: config.ApplicationUrl,
+			CacheTTL:       config.CacheTTL,
+		},
+		Assets: assets,
+	}
 
 	fmt.Print("Creating New Web Router...")
-	srv := api.NewRouter(handler, webInterface)
+	srv := webServer.NewRouter(handler, webInterface)
 	fmt.Print("\r\033[2K")
 	fmt.Printf("Creating New Web Router... OK\n")
 

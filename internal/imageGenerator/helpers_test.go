@@ -1,4 +1,4 @@
-package lolesports
+package imageGenerator
 
 import (
 	"image"

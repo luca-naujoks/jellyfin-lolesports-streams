@@ -4,20 +4,20 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"jellyfin-lolesports-streams/internal/types"
+	"jellytv-bridge/internal/types"
 )
 
 func (s *Store) GetAll() []types.Channel {
 	var channels []types.Channel
 
-	q := "SELECT id, name, provider, language, icon_url FROM channels"
+	q := "SELECT id, name, language, provider, icon_url FROM channels"
 
 	rows, err := s.db.Query(q)
 	if err != nil {
 		return nil
 	}
 	defer func(rows *sql.Rows) {
-		err := rows.Close()
+		err = rows.Close()
 		if err != nil {
 			fmt.Printf("ERROR - %s", err.Error())
 		}
@@ -26,7 +26,7 @@ func (s *Store) GetAll() []types.Channel {
 	for rows.Next() {
 		var channel types.Channel
 
-		err = rows.Scan(&channel.ID, &channel.Name, &channel.Provider, &channel.Language, &channel.IconUrl)
+		err = rows.Scan(&channel.ID, &channel.Name, &channel.Language, &channel.Provider, &channel.IconUrl)
 		if err != nil {
 			return nil
 		}
@@ -47,10 +47,10 @@ func (s *Store) GetAll() []types.Channel {
 func (s *Store) GetByID(id string) (types.Channel, error) {
 	var channel types.Channel
 
-	channelQuery := "SELECT id, name, provider, language, icon_url FROM channels WHERE id = ?"
+	channelQuery := "SELECT id, name, language, icon_url, provider FROM channels WHERE id = ?"
 
 	row := s.db.QueryRow(channelQuery, id)
-	err := row.Scan(&channel.ID, &channel.Name, &channel.Provider, &channel.Language, &channel.IconUrl)
+	err := row.Scan(&channel.ID, &channel.Name, &channel.Language, &channel.IconUrl, &channel.Provider)
 	if err != nil {
 		return types.Channel{}, err
 	}
@@ -63,11 +63,11 @@ func (s *Store) GetByID(id string) (types.Channel, error) {
 }
 
 func (s *Store) Add(channel types.Channel) error {
-	addChannel := "INSERT INTO channels (id, name, provider, language, icon_url)VALUES (?,? ,? ,? ,? )"
+	addChannel := "INSERT INTO channels (id, name, language, icon_url, provider)VALUES (? ,? ,? ,?, ?)"
 	addLeague := "INSERT INTO leagues (id, slug, name, region, image)VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET slug = excluded.slug,name = excluded.name,region = excluded.region, image = excluded.image;"
 	addChannelLeagueCon := "INSERT INTO channel_leagues (channel_id, league_id) VALUES (?,?) ON CONFLICT DO NOTHING"
 
-	_, err := s.db.Exec(addChannel, channel.ID, channel.Name, channel.Provider, channel.Language, channel.IconUrl)
+	_, err := s.db.Exec(addChannel, channel.ID, channel.Name, channel.Language, channel.IconUrl, channel.Provider)
 	if err != nil {
 		return err
 	}
@@ -92,14 +92,14 @@ func (s *Store) Update(channel types.Channel) error {
 		return err
 	}
 	defer func(tx *sql.Tx) {
-		err := tx.Rollback()
+		err = tx.Rollback()
 		if err != nil {
 			fmt.Printf("ERROR - %s", err.Error())
 		}
 	}(tx)
 
-	updateChannel := "UPDATE channels SET name = ?, provider = ?, language = ?, icon_url = ? WHERE id = ?"
-	_, err = tx.Exec(updateChannel, channel.Name, channel.Provider, channel.Language, channel.IconUrl, channel.ID)
+	updateChannel := "UPDATE channels SET name = ?, language = ?, icon_url = ? WHERE id = ?"
+	_, err = tx.Exec(updateChannel, channel.Name, channel.Language, channel.IconUrl, channel.ID)
 	if err != nil {
 		return err
 	}

@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"jellyfin-lolesports-streams/internal/types"
+	"jellytv-bridge/internal/types"
 	"os"
 	"path/filepath"
 
@@ -13,7 +13,7 @@ import (
 
 type Store struct {
 	db     *sql.DB
-	Events []types.Event
+	Events []types.LeagueEvent
 }
 
 func NewSqliteStore(dsn string) (*Store, error) {
@@ -62,8 +62,8 @@ func initTables(db *sql.DB) error {
 			`CREATE TABLE IF NOT EXISTS channels (
 				id TEXT PRIMARY KEY,
 				name     TEXT NOT NULL,
-                provider TEXT,
                 language TEXT,
+                provider TEXT,
                 icon_url TEXT
     );`,
 			`CREATE TABLE IF NOT EXISTS channel_leagues (
